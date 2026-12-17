@@ -87,7 +87,7 @@ jobs:
     runs-on: ubuntu-latest
     environment:
       name: prod     # required reviewer + main only, see scripts/setup-repo.sh
-      url: http://tbd-app.localhost:8082
+      url: http://tbd-app-prod.localhost:8080
     concurrency: { group: deploy-prod, cancel-in-progress: false }
     permissions:
       contents: write   # push the deploy/prod branch
