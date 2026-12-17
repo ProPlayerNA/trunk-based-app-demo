@@ -1,0 +1,16 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+# Demo: dev and prod share one cluster (claude-cluster-dev) as namespaces. In real life each
+# environment gets its own cluster or account; only the gateway and hostname here would change.
+namespace: tbd-app-prod
+resources: [../../base]
+configMapGenerator:
+  - name: app-version
+    behavior: merge
+    literals: [APP_ENV=prod]
+patches:
+  - target: { kind: HTTPRoute, name: tbd-app }
+    patch: |-
+      - { op: replace, path: /spec/parentRefs/0/name, value: traefik-gateway-dev }
+      - { op: replace, path: /spec/parentRefs/0/namespace, value: traefik-dev }
+      - { op: replace, path: /spec/hostnames/0, value: tbd-app-prod.localhost }
