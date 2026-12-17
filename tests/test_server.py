@@ -32,7 +32,9 @@ class ServerTest(unittest.TestCase):
     def test_version_endpoint_reports_the_deployed_build(self) -> None:
         status, body = self.get("/version")
         self.assertEqual(status, 200)
-        self.assertEqual(json.loads(body), {"version": "1.2.3", "environment": "prod", "git_sha": "abc1234"})
+        info = json.loads(body)
+        self.assertEqual(info.pop("started_at")[:2], "20")
+        self.assertEqual(info, {"version": "1.2.3", "environment": "prod", "git_sha": "abc1234"})
 
     @mock.patch.dict(os.environ, {**ENV, "APP_VERSION": "<script>"})
     def test_page_shows_version_escaped(self) -> None:
