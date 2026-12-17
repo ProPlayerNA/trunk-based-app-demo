@@ -3,9 +3,11 @@
 import html
 import json
 import os
+from datetime import UTC, datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 COLOURS = {"dev": "#e46c00", "prod": "#0a7d3b"}
+STARTED_AT = datetime.now(UTC).isoformat(timespec="seconds")
 
 
 def build_info() -> dict[str, str]:
@@ -14,6 +16,7 @@ def build_info() -> dict[str, str]:
         "version": os.environ.get("APP_VERSION", "local"),
         "environment": os.environ.get("APP_ENV", "local"),
         "git_sha": os.environ.get("GIT_SHA", "unknown"),
+        "started_at": STARTED_AT,  # changes on every rollout
     }
 
 
@@ -25,7 +28,7 @@ def render_page(info: dict[str, str]) -> str:
 <style>body{{margin:0;font:18px/1.5 system-ui,sans-serif}}header{{background:{colour};color:#fff;padding:32px 5vw}}
 h1{{margin:0;font-size:44px}}main{{padding:24px 5vw}}code{{font-size:16px}}</style></head><body>
 <header><p>Environment: <strong>{esc["environment"]}</strong></p><h1>Version {esc["version"]}</h1></header>
-<main><p>Commit <code>{esc["git_sha"]}</code></p><p>JSON: <a href="/version">/version</a></p></main>
+<main><p>Commit <code>{esc["git_sha"]}</code></p><p>Running since {esc["started_at"]}</p><p>JSON: <a href="/version">/version</a></p></main>
 </body></html>"""
 
 
