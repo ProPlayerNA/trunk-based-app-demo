@@ -43,7 +43,7 @@ The app shows it on its home page and at `/version`:
 |---|---|---|
 | dev, after a merge | `main-1a2b3c4` | http://tbd-app-dev.localhost:8080 |
 | dev, borrowed by a branch | `feat-login-1a2b3c4` | http://tbd-app-dev.localhost:8080 |
-| prod | `0.2.0` | http://tbd-app.localhost:8082 |
+| prod | `0.2.0` | http://tbd-app-prod.localhost:8080 |
 
 Other places that answer the same question: the `deploy/prod` branch history (one commit per
 deploy), the `prod` environment's deployment history on GitHub (who approved, when), and
@@ -95,13 +95,16 @@ scripts/setup-repo.sh      ruleset, merge settings, dev/prod environments
 
 Each cluster runs one ArgoCD Application that watches its branch of this repo:
 
-| Cluster | Branch | Path |
+| Environment | Branch | Namespace |
 |---|---|---|
-| dev | `deploy/dev` | `.` |
-| prod | `deploy/prod` | `.` |
+| dev | `deploy/dev` | `tbd-app-dev` |
+| prod | `deploy/prod` | `tbd-app-prod` |
 
-In claude-cluster they live in `argocd/apps/overlays/{dev,prod}/tbd-app.yaml`, in their own
-AppProject so the platform's project stays limited to the platform repo.
+For this demo both Applications run in one cluster (claude-cluster's dev cluster), one namespace
+per environment. With separate clusters or accounts, each cluster runs only its own Application
+and the overlays change only the gateway and hostname. In claude-cluster they live in
+`argocd/apps/overlays/dev/tbd-app.yaml`, in their own AppProject so the platform's project stays
+limited to the platform repo.
 
 ## Mapping to ECS on AWS
 
