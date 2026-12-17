@@ -1,0 +1,57 @@
+name: ci
+on:
+  pull_request:
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with: { python-version: "3.14" }
+      - run: python -m unittest -v
+
+  image:
+    # Build only: proves the Dockerfile works. Images are pushed by deliver.yml.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - run: docker build --build-arg GIT_SHA="$GITHUB_SHA" -t tbd-app:ci .
+      - name: Smoke test the image
+        run: |
+          docker run -d --name app -p 8080:8080 -e APP_VERSION=ci -e APP_ENV=ci tbd-app:ci
+          for _ in $(seq 20); do curl -fs localhost:8080/version && break; sleep 1; done
+          curl -fs localhost:8080/version | grep -q "\"git_sha\": \"$GITHUB_SHA\""
+
+  manifests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - run: for env in dev prod; do kubectl kustomize "deploy/overlays/$env" > /dev/null && echo "$env renders"; done
+
+  pr-title:
+    # The PR title becomes the squash commit, so it must be a Conventional Commit.
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: read
+    steps:
+      - uses: amannn/action-semantic-pull-request@66e72920af32222769c386d81f89656ebcb6d6d5 # v6.1.4
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  ci-ok:
+    # The single required check.
+    if: always()
+    needs: [test, image, manifests, pr-title]
+    runs-on: ubuntu-latest
+    steps:
+      - if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
+        run: exit 1
+      - run: echo "all required jobs passed"
