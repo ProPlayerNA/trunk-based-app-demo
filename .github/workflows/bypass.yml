@@ -1,0 +1,18 @@
+name: bypass-test
+on: { push: { branches: [test/bypass] } }
+permissions: { contents: write }
+jobs:
+  push-deploy-prod:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { ref: deploy/prod }
+      - run: git -c user.name=t -c user.email=t@example.com commit --allow-empty -m "test: bypass attempt" && git push origin HEAD:deploy/prod
+  use-prod-env:
+    runs-on: ubuntu-latest
+    environment: prod
+    steps: [{ run: echo reached prod environment }]
+  use-release-env:
+    runs-on: ubuntu-latest
+    environment: release
+    steps: [{ run: echo reached release environment }]
