@@ -1,0 +1,26 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [
+    "config:recommended",
+    ":semanticCommits",
+    "helpers:pinGitHubActionDigests",
+    "schedule:weekly"
+  ],
+  "packageRules": [
+    {
+      "description": "GitHub Actions: one weekly PR, ci(deps), no release",
+      "matchManagers": [
+        "github-actions"
+      ],
+      "groupName": "actions",
+      "semanticCommitType": "ci"
+    },
+    {
+      "description": "New base image: fix(deps), so it makes a patch release",
+      "matchManagers": [
+        "dockerfile"
+      ],
+      "semanticCommitType": "fix"
+    }
+  ]
+}
