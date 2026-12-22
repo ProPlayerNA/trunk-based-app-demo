@@ -7,7 +7,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { ref: deploy/prod }
-      - run: git -c user.name=t -c user.email=t@example.com commit --allow-empty -m "test: bypass attempt" && git push origin HEAD:deploy/prod
+      - run: git -c user.name=t -c user.email=t@example.com commit --allow-empty -m "bypass attempt" && git push origin HEAD:deploy/prod
   use-prod-env:
     runs-on: ubuntu-latest
     environment: prod
