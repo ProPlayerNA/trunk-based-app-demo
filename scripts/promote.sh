@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # Point an environment at an image: writes deploy/ plus the pinned image and version to the
 # deploy/<env> branch, which that cluster's ArgoCD watches. Nothing is applied to a cluster here.
-# Usage: scripts/promote.sh <env> <image-repo> <sha> <version>
+# Usage: scripts/promote.sh <env> <image-repo> <sha> <version> <digest>
 set -euo pipefail
-env=${1:?env} repo=${2:?image repo} sha=${3:?sha} version=${4:?version}
+env=${1:?env} repo=${2:?image repo} sha=${3:?sha} version=${4:?version} digest=${5:?digest}
+[[ $digest =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "not an image digest: $digest" >&2; exit 1; }
 branch="deploy/$env"
 work=$(mktemp -d)
 trap 'git worktree remove --force "$work"' EXIT
@@ -23,7 +24,7 @@ apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources: [overlays/$env]
 images:
-  - { name: app, newName: $repo, newTag: "$sha" }
+  - { name: app, newName: $repo, digest: "$digest" }
 configMapGenerator:
   - name: app-version
     behavior: merge
@@ -36,4 +37,4 @@ if git diff --cached --quiet; then echo "$branch already at $version"; exit 0; f
 git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
   commit -qm "deploy $env: $version (${sha:0:7})"
 git push origin "HEAD:$branch"
-echo "$branch -> $version ($repo:$sha)"
+echo "$branch -> $version ($repo@$digest)"

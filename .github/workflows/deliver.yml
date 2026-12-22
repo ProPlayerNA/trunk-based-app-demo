@@ -16,10 +16,13 @@ jobs:
     permissions:
       contents: read
       packages: write
+    outputs:
+      digest: ${{ steps.push.outputs.digest }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }
       - name: Build and push ${{ env.IMAGE }}:${{ github.sha }}
+        id: push
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -30,6 +33,9 @@ jobs:
             --label org.opencontainers.image.revision="$GITHUB_SHA" \
             -t "$IMAGE:$GITHUB_SHA" .
           docker push "$IMAGE:$GITHUB_SHA"
+          # Deploys pin the digest: a tag can be overwritten, a digest can't.
+          ref=$(docker inspect --format '{{index .RepoDigests 0}}' "$IMAGE:$GITHUB_SHA")
+          echo "digest=${ref#*@}" >> "$GITHUB_OUTPUT"
 
   deploy-dev:
     needs: build
@@ -45,10 +51,11 @@ jobs:
       - name: Point dev at this commit
         env:
           REF: ${{ github.ref_name }}
+          DIGEST: ${{ needs.build.outputs.digest }}
         run: |
           # main-1a2b3c4, or feat-login-1a2b3c4 when a branch borrows dev
           version="$(echo "$REF" | tr -c 'a-zA-Z0-9.\n' '-')-${GITHUB_SHA::7}"
-          scripts/promote.sh dev "${IMAGE,,}" "$GITHUB_SHA" "$version"
+          scripts/promote.sh dev "${IMAGE,,}" "$GITHUB_SHA" "$version" "$DIGEST"
           echo "Dev now runs \`$version\`. A later merge to main takes dev back." >> "$GITHUB_STEP_SUMMARY"
 
   release:
@@ -56,18 +63,17 @@ jobs:
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
     concurrency: release
-    permissions:
-      contents: write        # tags, releases, CHANGELOG commits
-      pull-requests: write   # the release PR
+    # Main-only environment: a branch workflow can't read the release App's key.
+    environment: { name: release, deployment: false }
+    permissions: {}   # everything here goes through the App token
     outputs:
       release_created: ${{ steps.rp.outputs.release_created }}
       tag_name: ${{ steps.rp.outputs.tag_name }}
       version: ${{ steps.rp.outputs.version }}
     steps:
-      # PRs opened with GITHUB_TOKEN never trigger workflows, so the release PR's CI would not run.
-      # A GitHub App token avoids that; without one, close + reopen the release PR yourself.
+      # The App is the only actor the v* tag ruleset lets through, and unlike GITHUB_TOKEN the
+      # PRs it opens trigger CI.
       - id: app-token
-        if: vars.RELEASE_APP_CLIENT_ID != ''
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
           client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
@@ -75,14 +81,22 @@ jobs:
       - id: rp
         uses: googleapis/release-please-action@21a2b05a5faf3c5fea4996318c611f7d506ce848 # v5.0.1
         with:
-          token: ${{ steps.app-token.outputs.token || github.token }}
+          token: ${{ steps.app-token.outputs.token }}
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
+      - name: Refuse to ship another commit's image as this release
+        # Happens when a later merge's run creates the release before the release commit's own run.
+        if: steps.rp.outputs.release_created == 'true' && steps.rp.outputs.sha != github.sha
+        env:
+          TAGGED: ${{ steps.rp.outputs.sha }}
+        run: |
+          echo "::error::The release is commit $TAGGED but this run built $GITHUB_SHA. Prod is unchanged; cut a new release."
+          exit 1
 
   deploy-prod:
-    # Same image that just ran in dev, no rebuild. Lives in this workflow because a release
-    # created with GITHUB_TOKEN does not trigger other workflows.
-    needs: release
+    # Same image that just ran in dev, no rebuild. Lives in this workflow because it
+    # needs this run's image digest. To roll back, re-run this job in an older release's run.
+    needs: [build, release]
     if: needs.release.outputs.release_created == 'true'
     runs-on: ubuntu-latest
     environment:
@@ -90,12 +104,16 @@ jobs:
       url: http://tbd-app-prod.localhost:8080
     concurrency: { group: deploy-prod, cancel-in-progress: false }
     permissions:
-      contents: write   # push the deploy/prod branch
+      contents: read
     steps:
+      # The deploy key is the only actor the deploy/prod ruleset lets through. It is a secret of
+      # the prod environment, so no job can read it before the approval.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { ssh-key: "${{ secrets.PROD_DEPLOY_KEY }}" }
       - name: Point prod at ${{ needs.release.outputs.tag_name }}
         env:
           VERSION: ${{ needs.release.outputs.version }}
+          DIGEST: ${{ needs.build.outputs.digest }}
         run: |
-          scripts/promote.sh prod "${IMAGE,,}" "$GITHUB_SHA" "$VERSION"
+          scripts/promote.sh prod "${IMAGE,,}" "$GITHUB_SHA" "$VERSION" "$DIGEST"
           echo "Prod now runs \`$VERSION\` (\`${GITHUB_SHA::7}\`)." >> "$GITHUB_STEP_SUMMARY"
